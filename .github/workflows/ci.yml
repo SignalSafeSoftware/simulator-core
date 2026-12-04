@@ -16,6 +16,7 @@ env:
 
 jobs:
     checks:
+        timeout-minutes: 30
         name: Checks (Node ${{ matrix.node-version }})
         runs-on: ubuntu-latest
         strategy:
@@ -54,6 +55,7 @@ jobs:
               run: yarn build
 
     tests:
+        timeout-minutes: 30
         name: Tests (Node ${{ matrix.node-version }})
         runs-on: ubuntu-latest
         strategy:
@@ -84,6 +86,7 @@ jobs:
                   path: coverage/lcov.info
 
     scan:
+        timeout-minutes: 30
         name: SonarCloud scan
         needs: tests
         if: |
@@ -148,6 +151,7 @@ jobs:
                       });
 
     smoke-package:
+        timeout-minutes: 30
         name: Smoke package (Node ${{ matrix.node-version }})
         needs: [checks, tests]
         runs-on: ubuntu-latest
@@ -172,6 +176,7 @@ jobs:
               run: yarn smoke:package
 
     runtime-compatibility:
+        timeout-minutes: 30
         name: Packed runtime (Node ${{ matrix.node-version }})
         runs-on: ubuntu-latest
         strategy:
@@ -206,6 +211,7 @@ jobs:
                   node runtime-compatibility.mjs
 
     publish:
+        timeout-minutes: 30
         permissions:
             contents: read
             id-token: write
