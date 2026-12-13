@@ -34,7 +34,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile
+              run: yarn install --frozen-lockfile --ignore-scripts
 
             - name: Lint
               run: yarn lint
@@ -48,11 +48,11 @@ jobs:
             - name: Duplicated code
               run: yarn check:duplication
 
+            - name: Build owned package artifacts
+              run: yarn build
+
             - name: Typecheck
               run: yarn typecheck
-
-            - name: Build
-              run: yarn build
 
     tests:
         timeout-minutes: 30
@@ -73,7 +73,10 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile
+              run: yarn install --frozen-lockfile --ignore-scripts
+
+            - name: Build owned package artifacts
+              run: yarn build
 
             - name: Test with coverage
               run: yarn test:coverage
@@ -137,7 +140,10 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile
+              run: yarn install --frozen-lockfile --ignore-scripts
+
+            - name: Build owned package artifacts
+              run: yarn build
 
             - name: Test with coverage
               run: yarn test:coverage
@@ -197,7 +203,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile
+              run: yarn install --frozen-lockfile --ignore-scripts
 
             - name: Smoke-test packed artifact
               run: yarn smoke:package
@@ -222,7 +228,7 @@ jobs:
                   corepack enable
                   mkdir -p "$RUNNER_TEMP/runtime-artifacts"
                   for directory in package; do
-                    (cd "$directory" && yarn install --frozen-lockfile && yarn build && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/runtime-artifacts")
+                    (cd "$directory" && yarn install --frozen-lockfile --ignore-scripts && yarn build && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/runtime-artifacts")
                   done
             - uses: actions/setup-node@v7
               with:
@@ -263,7 +269,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile
+              run: yarn install --frozen-lockfile --ignore-scripts
 
             - name: Verify artifact before publish
               run: yarn check:release && yarn smoke:package
