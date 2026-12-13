@@ -85,12 +85,33 @@ jobs:
                   name: coverage
                   path: coverage/lcov.info
 
+    dependency-audit:
+        timeout-minutes: 15
+        name: Full dependency advisory audit
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: '24'
+            - name: Use the owning npm version
+              run: npm install --global --ignore-scripts npm@11.21.2
+            - name: Enable Yarn
+              run: corepack enable
+            - name: Install frozen audit tooling
+              run: yarn install --frozen-lockfile --ignore-scripts
+            - name: Test complete-lock audit enforcement
+              run: npm run test:audit
+            - name: Audit every locked registry version and advisory severity
+              run: npm run audit:dependencies
+
     scan:
         timeout-minutes: 30
         name: SonarCloud scan
-        needs: tests
-        if: |
-            github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        needs: [checks, tests, dependency-audit]
+        if: >-
+            ${{ !cancelled() &&
+            (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -98,6 +119,12 @@ jobs:
         env:
             SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
         steps:
+            - name: Require language and full dependency verification
+              if: needs.checks.result != 'success' || needs.tests.result != 'success' || needs.dependency-audit.result != 'success'
+              run: |
+                  echo "::error::Checks, tests and complete dependency audit must all succeed."
+                  exit 1
+
             - uses: actions/checkout@v7
               with:
                   fetch-depth: 0
