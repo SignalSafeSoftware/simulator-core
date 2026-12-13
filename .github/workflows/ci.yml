@@ -34,7 +34,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile
+              run: yarn install --frozen-lockfile --ignore-scripts
 
             - name: Lint
               run: yarn lint
@@ -48,11 +48,11 @@ jobs:
             - name: Duplicated code
               run: yarn check:duplication
 
+            - name: Build owned package artifacts
+              run: yarn build
+
             - name: Typecheck
               run: yarn typecheck
-
-            - name: Build
-              run: yarn build
 
     tests:
         timeout-minutes: 30
@@ -73,7 +73,10 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile
+              run: yarn install --frozen-lockfile --ignore-scripts
+
+            - name: Build owned package artifacts
+              run: yarn build
 
             - name: Test with coverage
               run: yarn test:coverage
@@ -85,12 +88,33 @@ jobs:
                   name: coverage
                   path: coverage/lcov.info
 
+    dependency-audit:
+        timeout-minutes: 15
+        name: Full dependency advisory audit
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: '24'
+            - name: Use the owning npm version
+              run: npm install --global --ignore-scripts npm@11.21.2
+            - name: Enable Yarn
+              run: corepack enable
+            - name: Install frozen audit tooling
+              run: yarn install --frozen-lockfile --ignore-scripts
+            - name: Test complete-lock audit enforcement
+              run: npm run test:audit
+            - name: Audit every locked registry version and advisory severity
+              run: npm run audit:dependencies
+
     scan:
         timeout-minutes: 30
         name: SonarCloud scan
-        needs: tests
-        if: |
-            github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        needs: [checks, tests, dependency-audit]
+        if: >-
+            ${{ !cancelled() &&
+            (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -98,6 +122,12 @@ jobs:
         env:
             SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
         steps:
+            - name: Require language and full dependency verification
+              if: needs.checks.result != 'success' || needs.tests.result != 'success' || needs.dependency-audit.result != 'success'
+              run: |
+                  echo "::error::Checks, tests and complete dependency audit must all succeed."
+                  exit 1
+
             - uses: actions/checkout@v7
               with:
                   fetch-depth: 0
@@ -110,7 +140,10 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile
+              run: yarn install --frozen-lockfile --ignore-scripts
+
+            - name: Build owned package artifacts
+              run: yarn build
 
             - name: Test with coverage
               run: yarn test:coverage
@@ -170,7 +203,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile
+              run: yarn install --frozen-lockfile --ignore-scripts
 
             - name: Smoke-test packed artifact
               run: yarn smoke:package
@@ -195,7 +228,7 @@ jobs:
                   corepack enable
                   mkdir -p "$RUNNER_TEMP/runtime-artifacts"
                   for directory in package; do
-                    (cd "$directory" && yarn install --frozen-lockfile && yarn build && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/runtime-artifacts")
+                    (cd "$directory" && yarn install --frozen-lockfile --ignore-scripts && yarn build && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/runtime-artifacts")
                   done
             - uses: actions/setup-node@v7
               with:
@@ -236,7 +269,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile
+              run: yarn install --frozen-lockfile --ignore-scripts
 
             - name: Verify artifact before publish
               run: yarn check:release && yarn smoke:package

@@ -137,7 +137,7 @@
     },
     "scripts": {
         "build": "npm run check:artifacts && node scripts/clean-dist.mjs && tsc -p tsconfig.build.json",
-        "lint": "npm run check:modules && oxlint src tests --deny-warnings",
+        "lint": "npm run check:modules && oxlint src tests scripts vitest.config.ts --deny-warnings",
         "typecheck": "tsc --noEmit && npm run typecheck:tests",
         "publish:dry-run": "npm publish --dry-run",
         "smoke:package": "node scripts/smoke-package.mjs",
@@ -151,9 +151,11 @@
         "check:release": "node scripts/check-package-artifacts.mjs --release",
         "check:modules": "node scripts/check-module-boundaries.mjs",
         "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
-        "test:migration": "node --test scripts/migrate-input-json.test.mjs",
+        "test:migration": "vitest run scripts/migrate-input-json.test.mjs",
         "check:cycles": "npx --yes madge@8.0.0 --circular --extensions ts,tsx --ts-config tsconfig.json src",
-        "check:duplication": "jscpd src --min-lines 8 --min-tokens 70 --threshold 0 --reporters console --silent"
+        "check:duplication": "jscpd src --min-lines 8 --min-tokens 70 --threshold 0 --reporters console --silent",
+        "audit:dependencies": "node scripts/audit-dependencies.mjs",
+        "test:audit": "node --test scripts/audit-dependencies.test.mjs"
     },
     "dependencies": {
         "@signalsafe/tree-spec": "^0.4.1",
@@ -162,9 +164,11 @@
     "devDependencies": {
         "@types/node": "26.6.11",
         "@vitest/coverage-v8": "^5.0.1",
+        "@yarnpkg/lockfile": "1.1.0",
         "jscpd": "^5.4.0",
         "oxfmt": "0.79.0",
         "oxlint": "1.96.0",
+        "semver": "7.8.6",
         "typescript": "^7.0.2",
         "vite": "^8.3.0",
         "vitest": "^5.0.1"

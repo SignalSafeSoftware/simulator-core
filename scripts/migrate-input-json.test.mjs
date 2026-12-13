@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { migrateSimulatorInput } from './migrate-input-json.mjs';
 
@@ -108,5 +108,41 @@ test('migrates durations without guessing invalid values and marks unknown direc
                 phone: { callHistory: [{ duration: '0:20', durationSeconds: 40 }] },
             }),
         /Conflicting/,
+    );
+});
+
+test('handles incomplete imported rows and validates migration boundaries', () => {
+    const result = migrateSimulatorInput({
+        templateId: 1,
+        phone: {
+            callHistory: [
+                null,
+                { label: 'Voicemail' },
+                { label: 'Outgoing' },
+                { label: 'Incoming' },
+                {},
+                { duration: null },
+            ],
+        },
+    });
+    assert.deepEqual(
+        result.value.phone.callHistory.map((row) => row?.kind),
+        [undefined, 'voicemail', 'outgoing', 'incoming', 'unknown', 'unknown'],
+    );
+    assert.throws(
+        () =>
+            migrateSimulatorInput({
+                entry_point: {},
+                phone: { voicemail: 'invalid', voicemail_transcript: 'text' },
+            }),
+        /Invalid voicemail/,
+    );
+    assert.throws(
+        () =>
+            migrateSimulatorInput({
+                templateId: 1,
+                phone: { callHistory: [{ duration: '99999999999999999999999:00' }] },
+            }),
+        /too large/,
     );
 });
