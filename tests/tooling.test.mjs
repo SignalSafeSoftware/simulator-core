@@ -7,12 +7,14 @@ import { validateDeviceJson } from '../dist/validateDeviceJson.js';
 
 const state = vi.hoisted(() => ({
     files: new Map(),
+    readFailure: undefined,
     entries: [],
     removed: vi.fn(),
     written: vi.fn(),
 }));
 vi.mock('node:fs', () => ({
     readFileSync: vi.fn((file) => {
+        if (state.readFailure !== undefined) throw state.readFailure;
         if (!state.files.has(String(file))) throw new Error(`Unexpected fixture read: ${file}`);
         return state.files.get(String(file));
     }),
@@ -30,6 +32,7 @@ beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
     state.files.clear();
+    state.readFailure = undefined;
     state.entries = [];
 });
 
@@ -183,7 +186,7 @@ describe('production build and validation tools', () => {
     });
 });
 
-it.each(['output', 'preview', 'unchanged', 'invalid-json', 'invalid-args'])(
+it.each(['output', 'preview', 'unchanged', 'invalid-json', 'invalid-args', 'non-error-failure'])(
     'preserves offline migration CLI behavior for %s',
     async (condition) => {
         const originalArgv = process.argv;
@@ -204,6 +207,7 @@ it.each(['output', 'preview', 'unchanged', 'invalid-json', 'invalid-args'])(
                       },
             ),
         );
+        if (condition === 'non-error-failure') state.readFailure = 'fixture I/O failure';
         if (condition === 'invalid-json') state.files.set(source, 'invalid JSON');
         process.argv = [process.execPath, resolve(root, 'scripts/migrate-input-json.mjs'), source];
         if (condition === 'output') process.argv.push('--output', destination);
@@ -225,6 +229,8 @@ it.each(['output', 'preview', 'unchanged', 'invalid-json', 'invalid-args'])(
             } else {
                 expect(process.exitCode).toBe(2);
                 expect(error).toHaveBeenCalled();
+                if (condition === 'non-error-failure')
+                    expect(error).toHaveBeenCalledWith('fixture I/O failure');
             }
         } finally {
             process.argv = originalArgv;

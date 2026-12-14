@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
  *   examples?: string[];
  * }} config
  */
-function fixNodeEsmRelativeImports(targetDir) {
+export function fixNodeEsmRelativeImports(targetDir) {
     if (!fs.existsSync(targetDir)) {
         return;
     }
@@ -34,9 +34,6 @@ function fixNodeEsmRelativeImports(targetDir) {
     };
 
     const resolveRuntimeSpecifier = (filePath, specifier) => {
-        if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
-            return specifier;
-        }
         if (explicitExtensionRe.test(specifier)) {
             return specifier;
         }
@@ -83,7 +80,7 @@ function fixNodeEsmRelativeImports(targetDir) {
     }
 }
 
-function runStandaloneBuild(root, npmCmd) {
+export function runStandaloneBuild(root, npmCmd) {
     const buildConfigPath = path.join(root, 'tsconfig.build.json');
     if (!fs.existsSync(buildConfigPath)) {
         execFileSync(npmCmd, ['run', 'build'], { cwd: root, stdio: 'inherit' });
@@ -125,10 +122,16 @@ function runStandaloneBuild(root, npmCmd) {
     }
 }
 
-export function runSmokePackage(config) {
-    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+export function packageCommand(platform = process.platform) {
+    return platform === 'win32' ? 'npm.cmd' : 'npm';
+}
+
+export function runSmokePackage(
+    config,
+    root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'),
+) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const npmCmd = packageCommand();
 
     const run = (args, opts = {}) => {
         execFileSync(npmCmd, args, {
@@ -142,30 +145,29 @@ export function runSmokePackage(config) {
     runStandaloneBuild(root, npmCmd);
 
     const packDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-pack-'));
-    const packOutput = execFileSync(
-        npmCmd,
-        ['pack', '--ignore-scripts', '--pack-destination', packDir],
-        {
-            cwd: root,
-            encoding: 'utf8',
-        },
-    );
-    const tgzName = packOutput
-        .trim()
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .pop();
-    if (!tgzName) {
-        throw new Error('npm pack did not return a tarball name');
-    }
-    const tgzPath = path.join(packDir, tgzName);
-
-    verifyTarballContents(tgzPath, pkg);
-
-    const consumerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-consumer-'));
-
+    let consumerDir;
     try {
+        const packOutput = execFileSync(
+            npmCmd,
+            ['pack', '--ignore-scripts', '--pack-destination', packDir],
+            {
+                cwd: root,
+                encoding: 'utf8',
+            },
+        );
+        const tgzName = packOutput
+            .trim()
+            .split('\n')
+            .map((line) => line.trim())
+            .findLast(Boolean);
+        if (!tgzName) {
+            throw new Error('npm pack did not return a tarball name');
+        }
+        const tgzPath = path.join(packDir, tgzName);
+
+        verifyTarballContents(tgzPath, pkg);
+
+        consumerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-consumer-'));
         const dependencies = {
             [pkg.name]: `file:${tgzPath}`,
             ...getRegistryDeps(pkg, root),
@@ -222,7 +224,7 @@ export function runSmokePackage(config) {
         console.log(`smoke-package: OK (${pkg.name}@${pkg.version})`);
     } finally {
         fs.rmSync(packDir, { recursive: true, force: true });
-        fs.rmSync(consumerDir, { recursive: true, force: true });
+        if (consumerDir) fs.rmSync(consumerDir, { recursive: true, force: true });
     }
 }
 
@@ -246,7 +248,7 @@ function getPeerInstallVersions(pkg) {
     return out;
 }
 
-function resolveImportSpecifier(packageName, subpath = '.') {
+export function resolveImportSpecifier(packageName, subpath = '.') {
     if (!subpath || subpath === '.') {
         return packageName;
     }
@@ -260,9 +262,8 @@ function runRuntimeChecks(consumerDir, packageName, runtimeChecks) {
         const alias = `mod${index}`;
         lines.push(`const ${alias} = await import(${JSON.stringify(spec)});`);
         for (const exportName of check.exports) {
-            lines.push(
-                `assert.ok(typeof ${alias}.${exportName} !== "undefined", ${JSON.stringify(`missing export ${exportName} from ${spec}`)});`,
-            );
+            const message = JSON.stringify(`missing export ${exportName} from ${spec}`);
+            lines.push(`assert.ok(typeof ${alias}.${exportName} !== "undefined", ${message});`);
         }
         lines.push('');
     });
@@ -301,7 +302,8 @@ function runTypeChecks(consumerDir, packageName, subpaths) {
         )}\n`,
     );
 
-    execFileSync('npx', ['tsc', '-p', 'tsconfig.json'], {
+    const compiler = path.join(consumerDir, 'node_modules/typescript/bin/tsc');
+    execFileSync(process.execPath, [compiler, '-p', 'tsconfig.json'], {
         cwd: consumerDir,
         stdio: 'inherit',
     });

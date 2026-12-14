@@ -376,6 +376,19 @@ yarn test
 yarn typecheck
 ```
 
+`yarn test:coverage` requires 100% statements, branches, functions and lines for
+runtime modules, build/migration/audit/package tooling and the authored examples.
+It also runs the real configuration contract with Node's native test coverage;
+Vitest excludes its own configuration from instrumentation. Both LCOV reports
+are imported by Sonar. Type-only modules are documented in `sonar-coverage.json`.
+
+The required Sonar job separately tests the shared verification checker with
+100% Python branch coverage, reconciles tracked executable files against native
+reports and Sonar inputs, and rejects unresolved code findings (including
+Accepted), dependency risks at any severity, incomplete hotspot review and raw
+uncovered lines or conditions. Missing analysis evidence fails verification.
+The current default-branch commit must be checked after an authorized merge.
+
 ## Security
 
 See [SECURITY.md](./SECURITY.md). Scenario payloads are **authoring/trusted content** unless the host validates them first. This library does not sandbox execution beyond stepping the scenario graph.

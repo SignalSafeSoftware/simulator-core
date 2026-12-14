@@ -153,22 +153,50 @@ jobs:
                   test -f coverage/lcov.info
                   grep '^SF:src/' coverage/lcov.info
 
+            - name: Verify shared completion checker with full branch coverage
+              env:
+                  COVERAGE_FILE: ${{ runner.temp }}/sonar-policy.coverage
+              run: |
+                  python3 -m venv "$RUNNER_TEMP/sonar-policy"
+                  "$RUNNER_TEMP/sonar-policy/bin/python" -m pip install --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
+                  "$RUNNER_TEMP/sonar-policy/bin/python" -m coverage run --rcfile=/dev/null --branch --source=.codex/skills/sonar-code-audit/scripts --omit='*/test_verify_sonar.py' -m unittest discover -s .codex/skills/sonar-code-audit/scripts -p test_verify_sonar.py
+                  "$RUNNER_TEMP/sonar-policy/bin/python" -m coverage report --rcfile=/dev/null --fail-under=100
+                  "$RUNNER_TEMP/sonar-policy/bin/python" -m coverage xml --rcfile=/dev/null -o coverage/sonar-policy.xml
+
+            - name: Record the actual analyzed checkout
+              run: echo "SONAR_SCANNED_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
             - name: SonarCloud scan
               uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+              with:
+                  args: -Dsonar.scm.revision=${{ env.SONAR_SCANNED_REVISION }}
               env:
                   SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
 
-            - name: Report SonarCloud new-code issues
-              if: always()
+            - name: Enforce complete Sonar inventories and raw coverage
+              env:
+                  SONAR_PULL_REQUEST: ${{ github.event.pull_request.number }}
+                  SONAR_BRANCH: ${{ github.ref_name }}
+                  SONAR_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
               run: |
-                  url=$(grep '^ceTaskUrl=' .scannerwork/report-task.txt | cut -d= -f2-)
-                  for attempt in $(seq 1 24); do
-                      status=$(curl -sS -u "$SONAR_TOKEN:" "$url" | jq -r '.task.status // empty')
-                      case "$status" in PENDING|IN_PROGRESS|"") sleep 5 ;; *) break ;; esac
-                  done
-                  echo "task status: $status"
-                  response=$(curl -sS -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/issues/search?organization=signalsafesoftware&componentKeys=signalsafe-package-simulator-core&branch=main&inNewCodePeriod=true&resolved=false&ps=100")
-                  echo "$response" | jq -r '(.errors // [] | map(.msg)[]), "total: \(.total)", (.issues[]? | "\(.severity) \(.type) \(.rule) \(.component | sub("^[^:]*:";"")):\(.line // 0) \(.message)")'
+                  if [ -n "$SONAR_PULL_REQUEST" ]; then
+                    scope="--pull-request=$SONAR_PULL_REQUEST"
+                  else
+                    scope="--branch=$SONAR_BRANCH"
+                  fi
+                  python3 .codex/skills/sonar-code-audit/scripts/verify_sonar.py \
+                    --project signalsafe-package-simulator-core "$scope" \
+                    --default-branch "$SONAR_DEFAULT_BRANCH" --revision "$(git rev-parse HEAD)"
+
+            - name: Preserve complete verification evidence
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: sonar-completion-${{ github.run_id }}-${{ github.run_attempt }}
+                  path: |
+                      sonar-verification.json
+                      coverage/
+                  if-no-files-found: error
 
             - name: Sonar PR comment
               if: github.event_name == 'pull_request'

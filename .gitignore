@@ -9,3 +9,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 *.tgz
+
+# Shared verification tooling bytecode
+__pycache__/
+*.py[cod]

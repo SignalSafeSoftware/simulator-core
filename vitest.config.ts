@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
+const configuration = defineConfig({
     test: {
         environment: 'node',
         include: [
@@ -11,21 +11,18 @@ export default defineConfig({
         coverage: {
             provider: 'v8',
             thresholds: {
-                'src/**': { statements: 100, branches: 100, functions: 100, lines: 100 },
+                perFile: true,
+                statements: 100,
+                branches: 100,
+                functions: 100,
+                lines: 100,
             },
-            include: [
-                'src/**',
-                'scripts/audit-dependencies.mjs',
-                'scripts/clean-dist.mjs',
-                'scripts/check-module-boundaries.mjs',
-                'scripts/check-package-artifacts.mjs',
-                'scripts/export-device-schema.mjs',
-                'scripts/export-device-fixtures.mjs',
-                'scripts/migrate-input-json.mjs',
-            ],
-            exclude: ['src/**/*.d.ts'],
+            include: ['src/**', 'scripts/*.mjs', 'docs/examples/*.ts', 'vitest.config.*'],
+            exclude: ['src/**/*.d.ts', 'scripts/*.test.mjs'],
             reporter: ['text', 'lcov'],
             reportsDirectory: 'coverage',
         },
     },
 });
+
+export default configuration;
