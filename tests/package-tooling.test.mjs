@@ -207,6 +207,11 @@ describe('standalone package tooling', () => {
         expect(probes[0]).toContain('await import("core-fixture/feature")');
         expect(probes[0]).toContain('missing export TreeSpecDecisionView');
         expect(probes[1]).toContain('import type * as Smoke1 from "core-fixture/feature"');
+        expect(execute).toHaveBeenCalledWith(
+            process.execPath,
+            [path.join(consumer, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'],
+            expect.objectContaining({ cwd: consumer }),
+        );
         expect(fs.existsSync(consumer)).toBe(false);
     });
     it('retains supported fallback compiler/types and optional consumer probes', () => {
