@@ -112,9 +112,7 @@ jobs:
         timeout-minutes: 30
         name: SonarCloud scan
         needs: [checks, tests, dependency-audit]
-        if: >-
-            ${{ !cancelled() &&
-            (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        if: ${{ !cancelled() }}
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -122,6 +120,17 @@ jobs:
         env:
             SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
         steps:
+            - name: Require a trusted analysis context
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+                  REPOSITORY: ${{ github.repository }}
+              run: |
+                  if [ "$EVENT_NAME" = pull_request ] && [ "$HEAD_REPOSITORY" != "$REPOSITORY" ]; then
+                      echo '::error::Complete package verification requires trusted exact-revision Sonar analysis.'
+                      exit 1
+                  fi
+
             - name: Require language and full dependency verification
               if: needs.checks.result != 'success' || needs.tests.result != 'success' || needs.dependency-audit.result != 'success'
               run: |
