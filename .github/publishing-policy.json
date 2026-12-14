@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 1,
+    "repository": "SignalSafeSoftware/simulator-core",
+    "publishers": [
+        {
+            "registry": "npm",
+            "package": "@signalsafe/simulator-core",
+            "owner": "SignalSafeSoftware",
+            "repository": "simulator-core",
+            "workflow": "ci.yml",
+            "environment": null,
+            "permissions": ["createPackage", "createStagedPackage"]
+        }
+    ],
+    "workflowPolicy": {
+        "sourceGateJob": "publishing-policy",
+        "inventoryGateJob": "publishing-inventory",
+        "workflows": ["ci.yml"],
+        "publishers": [
+            {
+                "registry": "npm",
+                "package": "@signalsafe/simulator-core",
+                "manifest": "package.json",
+                "workflow": "ci.yml",
+                "job": "publish"
+            }
+        ],
+        "completionJobs": {
+            "ci.yml": ["checks"]
+        },
+        "nonPublishingOidcJobs": {}
+    }
+}
