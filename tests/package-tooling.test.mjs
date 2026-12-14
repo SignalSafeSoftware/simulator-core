@@ -10,7 +10,7 @@ import {
     runSmokePackage,
     runStandaloneBuild,
 } from '../scripts/smoke-package-lib.mjs';
-import { verifyTarballContents } from '../scripts/smoke-package-checks.mjs';
+import { systemTarCommand, verifyTarballContents } from '../scripts/smoke-package-checks.mjs';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
 const execute = vi.mocked(execFileSync);
@@ -44,6 +44,9 @@ function respond(command, args) {
 
 describe('standalone package tooling', () => {
     it('selects platform tools and resolves root and explicit public subpaths', () => {
+        expect(systemTarCommand('win32')).toBe(String.raw`C:\Windows\System32\tar.exe`);
+        expect(systemTarCommand('linux')).toBe('/usr/bin/tar');
+        expect(systemTarCommand()).toBe('/usr/bin/tar');
         expect(packageCommand('win32')).toBe('npm.cmd');
         expect(packageCommand('linux')).toBe('npm');
         expect(packageCommand()).toBe('npm');
@@ -116,6 +119,9 @@ describe('standalone package tooling', () => {
             },
         });
         verifyTarballContents('fixture.tgz', {});
+        expect(execute).toHaveBeenCalledWith('/usr/bin/tar', ['-tf', 'fixture.tgz'], {
+            encoding: 'utf8',
+        });
         execute.mockReturnValue(members.filter((name) => !name.endsWith('.d.ts')).join('\n'));
         expect(() => verifyTarballContents('fixture.tgz', { types: './dist/index.d.ts' })).toThrow(
             'missing required path',
