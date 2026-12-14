@@ -6,7 +6,7 @@ metadata: { short-description: Enforce complete Sonar verification }
 
 # Shared Sonar code and dependency audit
 
-This is the shared package-completion policy. The personal skill at `~/.codex/skills/sonar-code-audit` is the canonical source; repository copies are synchronized portable mirrors. Use the canonical policy when available. Keep mirrors synchronized with the canonical installation’s `~/.codex/skills/sonar-code-audit/scripts/sync_package_policy.py`; preserve stricter package-specific rules in that package's instructions.
+This is the shared package-completion policy. The personal skill at `~/.codex/skills/sonar-code-audit` is the canonical source; repository copies are synchronized portable mirrors. Use the canonical policy when available. Keep mirrors synchronized with the canonical installation’s `~/.codex/skills/sonar-code-audit/scripts/sync_package_policy.py`; preserve stricter package-specific rules in that package's instructions. Before updating executable mirror resources, use `--check` and supply a reviewed `--expected-previous-resources` SHA256 mapping; custom resource drift must stop synchronization before any repository is written.
 
 A passing quality gate establishes only its configured conditions. It does not establish zero code issues, reviewed hotspots, complete language coverage or absence of dependency risks. Sonar's code-issue and dependency-risk inventories are separate evidence sources.
 
