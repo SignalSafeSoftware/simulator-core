@@ -36,6 +36,18 @@ function append(name, path, operation, value) {
     }
     cases.push({ name, path, operation, value, accepted, phone_format: phoneFormat });
 }
+function wrongType(type) {
+    switch (type) {
+        case 'object':
+            return [];
+        case 'array':
+            return {};
+        case 'string':
+            return 7;
+        default:
+            return 'invalid';
+    }
+}
 function visit(schema, path) {
     if (schema.anyOf) {
         append('nullable', path, 'set', null);
@@ -45,18 +57,7 @@ function visit(schema, path) {
         );
         return;
     }
-    append(
-        'wrong-type',
-        path,
-        'set',
-        schema.type === 'object'
-            ? []
-            : schema.type === 'array'
-              ? {}
-              : schema.type === 'string'
-                ? 7
-                : 'invalid',
-    );
+    append('wrong-type', path, 'set', wrongType(schema.type));
     if (schema.enum) append('unknown-enum', path, 'set', 'unknown_simulator_value');
     if ('const' in schema) {
         append('changed-constant', path, 'set', 2);
@@ -67,22 +68,26 @@ function visit(schema, path) {
         append('negative-duration', path, 'set', -1);
         append('unsafe-integer', path, 'set', Number.MAX_SAFE_INTEGER + 1);
     }
-    if (schema.type === 'object') {
-        for (const key of schema.required)
-            append('missing-required', [...path, key], 'delete', null);
-        append('future-extension', [...path, 'future_extension'], 'set', { enabled: true });
-        for (const [key, property] of Object.entries(schema.properties))
-            visit(property, [...path, key]);
-    }
-    if (schema.type === 'array') {
-        visit(schema.items, [...path, 0]);
-        if (schema['x-simulator-unique-id']) {
-            const item = sample(schema.items);
-            append('duplicate-identities', path, 'set', [item, structuredClone(item)]);
-            append('empty-identity', [...path, 0, 'id'], 'set', '');
-        }
+    if (schema.type === 'object') visitObject(schema, path);
+    if (schema.type === 'array') visitArray(schema, path);
+}
+
+function visitObject(schema, path) {
+    for (const key of schema.required) append('missing-required', [...path, key], 'delete', null);
+    append('future-extension', [...path, 'future_extension'], 'set', { enabled: true });
+    for (const [key, property] of Object.entries(schema.properties))
+        visit(property, [...path, key]);
+}
+
+function visitArray(schema, path) {
+    visit(schema.items, [...path, 0]);
+    if (schema['x-simulator-unique-id']) {
+        const item = sample(schema.items);
+        append('duplicate-identities', path, 'set', [item, structuredClone(item)]);
+        append('empty-identity', [...path, 0, 'id'], 'set', '');
     }
 }
+
 visit(deviceJsonSchema, []);
 append('removed-voicemail-field', ['phone', 'voicemail_transcript'], 'set', 'old reader');
 append('mixed-phone-collections', [], 'set', {

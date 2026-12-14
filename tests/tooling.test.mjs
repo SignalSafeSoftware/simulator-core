@@ -129,6 +129,30 @@ describe('production build and validation tools', () => {
         }
     });
 
+    it.each([
+        "export * from './owner.js';",
+        "export type * from './owner.js';",
+        "export * as namespace from './owner.js';",
+        "export type * as namespace from './owner.js';",
+        "export { x } from './owner.js';",
+        "export type { X } from './owner.js';",
+    ])('rejects each explicit forwarding form: %s', async (forwarding) => {
+        manifest({ name: '@signalsafe/simulator-core' });
+        state.entries = ['forwarded.ts', 'owner.ts'];
+        state.files.set(resolve(root, 'src/forwarded.ts'), forwarding);
+        state.files.set(resolve(root, 'src/owner.ts'), 'export const x = 1;');
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const code = process.exitCode;
+        try {
+            await load('check-module-boundaries');
+            expect(process.exitCode).toBe(1);
+            expect(error.mock.calls.flat().join('\n')).toContain('forwarding exports');
+        } finally {
+            process.exitCode = code;
+            error.mockRestore();
+        }
+    });
+
     it('exports the canonical device schema as valid JSON', async () => {
         const output = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
         try {
