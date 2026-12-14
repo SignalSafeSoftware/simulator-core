@@ -146,3 +146,40 @@ test('handles incomplete imported rows and validates migration boundaries', () =
         /too large/,
     );
 });
+
+test('preserves array traversal, call-label precedence and matching durations', () => {
+    const input = [
+        {
+            templateId: 1,
+            phone: {
+                callHistory: [
+                    {
+                        label: 'Incoming outgoing voicemail MISSED',
+                        duration: ' 1:05 ',
+                        durationSeconds: 65,
+                    },
+                    { label: 'Incoming outgoing voicemail' },
+                    { label: 'Incoming outgoing' },
+                    { label: 'Incoming' },
+                    { label: 4, kind: 'saved' },
+                ],
+            },
+        },
+    ];
+    const before = structuredClone(input);
+    const result = migrateSimulatorInput(input);
+    assert.deepEqual(input, before);
+    assert.deepEqual(
+        result.value[0].phone.callHistory.map((row) => row.kind),
+        ['missed', 'voicemail', 'outgoing', 'incoming', 'saved'],
+    );
+    assert.equal(result.value[0].phone.callHistory[0].durationSeconds, 65);
+    assert.deepEqual(result.changes, [
+        '$[0].phone.callHistory[0].kind',
+        '$[0].phone.callHistory[0].duration -> durationSeconds',
+        '$[0].phone.callHistory[1].kind',
+        '$[0].phone.callHistory[2].kind',
+        '$[0].phone.callHistory[3].kind',
+    ]);
+    assert.deepEqual(migrateSimulatorInput(result.value).changes, []);
+});
