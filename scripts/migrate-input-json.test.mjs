@@ -183,3 +183,40 @@ test('preserves array traversal, call-label precedence and matching durations', 
     ]);
     assert.deepEqual(migrateSimulatorInput(result.value).changes, []);
 });
+
+test('preserves incomplete tree/device structures and non-object imported values', () => {
+    const incomplete = [
+        { start_node: 'a', nodes: null, transitions: [] },
+        { start_node: 'a', nodes: {}, transitions: null },
+        { start_node: 'a', nodes: { a: null }, transitions: [null, { to: 'other' }] },
+        { entry_point: {}, internet: { pages: [null, { buttons: null }, { buttons: [null] }] } },
+        { entry_point: {}, internet: { pages: null } },
+        { templateId: 1, phone: null },
+        { templateId: 1, phone: { callHistory: null } },
+    ];
+    const result = migrateSimulatorInput(incomplete);
+    assert.deepEqual(result, { value: incomplete, changes: [] });
+    const matchingFields = {
+        start_node: 'a',
+        nodes: { a: { options: [], choices: [] } },
+        transitions: [],
+        device: {
+            entry_point: {},
+            phone: { voicemail_transcript: 'same', voicemail: { transcript: 'same' } },
+        },
+    };
+    const migrated = migrateSimulatorInput(matchingFields);
+    assert.deepEqual(migrated.value.nodes.a, { choices: [] });
+    assert.deepEqual(migrated.value.device.phone, {
+        calls: [
+            {
+                id: 'voicemail',
+                type: 'voicemail',
+                name: undefined,
+                number: undefined,
+                timestamp: undefined,
+                transcript: 'same',
+            },
+        ],
+    });
+});

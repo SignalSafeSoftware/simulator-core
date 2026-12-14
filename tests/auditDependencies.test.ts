@@ -73,3 +73,27 @@ describe('complete committed dependency audit', () => {
         expect(() => auditDependencies('/tool/npm-cli.js')).toThrow(assert.AssertionError);
     });
 });
+
+it('uses the configured npm client and invokes its CLI only for its owning entry point', async () => {
+    const previousArguments = process.argv;
+    const previousCode = process.exitCode;
+    vi.stubEnv('npm_execpath', '/tool/npm-cli.js');
+    state.spawn.mockReturnValue({ status: 0, signal: null });
+    try {
+        expect(auditDependencies()).toBe(0);
+        process.argv = [
+            process.execPath,
+            new URL('../scripts/audit-dependencies.mjs', import.meta.url).pathname,
+        ];
+        vi.resetModules();
+        await import('../scripts/audit-dependencies.mjs');
+        expect(process.exitCode).toBe(0);
+        process.argv = [process.execPath];
+        vi.resetModules();
+        await import('../scripts/audit-dependencies.mjs');
+    } finally {
+        process.argv = previousArguments;
+        process.exitCode = previousCode;
+        vi.unstubAllEnvs();
+    }
+});

@@ -144,7 +144,7 @@
         "prepublishOnly": "npm run check:release && npm run build",
         "prepare": "npm run build",
         "test": "vitest run",
-        "test:coverage": "yarn test --coverage",
+        "test:coverage": "yarn test --coverage && npm run test:config-coverage",
         "format": "oxfmt src tests docs/examples scripts vitest.config.ts",
         "format:check": "oxfmt --check src tests docs/examples scripts vitest.config.ts",
         "check:artifacts": "node scripts/check-package-artifacts.mjs",
@@ -155,7 +155,8 @@
         "check:cycles": "npx --yes madge@8.0.0 --circular --extensions ts,tsx --ts-config tsconfig.json src",
         "check:duplication": "jscpd src --min-lines 8 --min-tokens 70 --threshold 0 --reporters console --silent",
         "audit:dependencies": "node scripts/audit-dependencies.mjs",
-        "test:audit": "node --test scripts/audit-dependencies.test.mjs"
+        "test:audit": "node --test scripts/audit-dependencies.test.mjs",
+        "test:config-coverage": "node --experimental-strip-types --test --experimental-test-coverage --test-coverage-include=vitest.config.ts --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/config.lcov tests/configuration-contract.mjs"
     },
     "dependencies": {
         "@signalsafe/tree-spec": "^0.4.1",

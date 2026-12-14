@@ -1,0 +1,11 @@
+{
+  "reports": [
+    "coverage/lcov.info",
+    "coverage/config.lcov",
+    "coverage/sonar-policy.xml"
+  ],
+  "nonExecutable": {
+    "src/types.ts": "Type-only exported aliases and interfaces; no executable statements or runtime exports.",
+    "src/apps/store.ts": "DeviceStore is an interface with type-only imports; erased entirely by TypeScript."
+  }
+}
