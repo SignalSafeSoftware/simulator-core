@@ -26,6 +26,23 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
+            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+              with:
+                  python-version: '3.13'
+            - name: Install hash-pinned publication policy dependencies
+              working-directory: ${{ github.workspace }}
+              run: >-
+                  python -m pip install --only-binary :all: --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
+            - name: Enforce OIDC publication source policy
+              working-directory: ${{ github.workspace }}
+              run:
+                  python .codex/skills/sonar-code-audit/scripts/verify_publishing.py --root . --policy .github/publishing-policy.json
+                  --repository '${{ github.repository }}'
+            - name: Validate observed publisher configuration (snapshot only)
+              working-directory: ${{ github.workspace }}
+              run:
+                  python .codex/skills/sonar-code-audit/scripts/verify_publishers.py --policy .github/publishing-policy.json
+                  --inventory .github/trusted-publishers.json --repository '${{ github.repository }}' --configuration-only
             - uses: actions/setup-node@v7
               with:
                   node-version: ${{ matrix.node-version }}
@@ -112,9 +129,7 @@ jobs:
         timeout-minutes: 30
         name: SonarCloud scan
         needs: [checks, tests, dependency-audit]
-        if: >-
-            ${{ !cancelled() &&
-            (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        if: ${{ !cancelled() }}
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -122,6 +137,17 @@ jobs:
         env:
             SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
         steps:
+            - name: Require a trusted analysis context
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+                  REPOSITORY: ${{ github.repository }}
+              run: |
+                  if [ "$EVENT_NAME" = pull_request ] && [ "$HEAD_REPOSITORY" != "$REPOSITORY" ]; then
+                      echo '::error::Complete package verification requires trusted exact-revision Sonar analysis.'
+                      exit 1
+                  fi
+
             - name: Require language and full dependency verification
               if: needs.checks.result != 'success' || needs.tests.result != 'success' || needs.dependency-audit.result != 'success'
               run: |
@@ -158,8 +184,8 @@ jobs:
                   COVERAGE_FILE: ${{ runner.temp }}/sonar-policy.coverage
               run: |
                   python3 -m venv "$RUNNER_TEMP/sonar-policy"
-                  "$RUNNER_TEMP/sonar-policy/bin/python" -m pip install --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
-                  "$RUNNER_TEMP/sonar-policy/bin/python" -m coverage run --rcfile=/dev/null --branch --source=.codex/skills/sonar-code-audit/scripts --omit='*/test_verify_sonar.py' -m unittest discover -s .codex/skills/sonar-code-audit/scripts -p test_verify_sonar.py
+                  "$RUNNER_TEMP/sonar-policy/bin/python" -m pip install --only-binary :all: --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
+                  "$RUNNER_TEMP/sonar-policy/bin/python" -m coverage run --rcfile=/dev/null --branch --source=.codex/skills/sonar-code-audit/scripts --omit='*/test_verify_*.py' -m unittest discover -s .codex/skills/sonar-code-audit/scripts -p 'test_verify_*.py'
                   "$RUNNER_TEMP/sonar-policy/bin/python" -m coverage report --rcfile=/dev/null --fail-under=100
                   "$RUNNER_TEMP/sonar-policy/bin/python" -m coverage xml --rcfile=/dev/null -o coverage/sonar-policy.xml
 
@@ -265,9 +291,9 @@ jobs:
               run: |
                   mkdir -p "$RUNNER_TEMP/runtime-consumer"
                   cp package/tests/runtime-compatibility.mjs "$RUNNER_TEMP/runtime-consumer/"
-                  node package/scripts/copy-runtime-artifacts.mjs "$RUNNER_TEMP/runtime-artifacts"
+                  node package/scripts/copy-runtime-artifacts.mjs
                   cd "$RUNNER_TEMP/runtime-consumer"
-                  node "$GITHUB_WORKSPACE/package/scripts/prepare-runtime-consumer.mjs" "$RUNNER_TEMP/runtime-artifacts" "$RUNNER_TEMP/runtime-consumer"
+                  node "$GITHUB_WORKSPACE/package/scripts/prepare-runtime-consumer.mjs"
                   npm install --engine-strict --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/runtime-artifacts/*.tgz @signalsafe/tree-spec@0.4.1
                   node runtime-compatibility.mjs
 
@@ -277,12 +303,18 @@ jobs:
             contents: read
             id-token: write
         name: Publish
-        needs: [checks, tests, scan, smoke-package, runtime-compatibility]
-        if: |
-            startsWith(github.ref, 'refs/tags/v') &&
-            needs.checks.result == 'success' &&
-            needs.tests.result == 'success' &&
-            (needs.scan.result == 'success' || needs.scan.result == 'skipped')
+        needs:
+            - checks
+            - tests
+            - scan
+            - smoke-package
+            - runtime-compatibility
+            - publishing-policy
+            - publishing-inventory
+        if:
+            (startsWith(github.ref, 'refs/tags/v') && needs.checks.result == 'success' && needs.tests.result == 'success'
+            && (needs.scan.result == 'success' || needs.scan.result == 'skipped')) && needs.publishing-policy.result == 'success'
+            && needs.publishing-inventory.result == 'success'
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
@@ -314,3 +346,66 @@ jobs:
 
             - name: Publish to npm
               run: npm publish --access public --ignore-scripts
+
+    publishing-policy:
+        name: OIDC publishing source policy
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+        defaults:
+            run:
+                working-directory: ${{ github.workspace }}
+                shell: bash
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+              with:
+                  python-version: '3.13'
+            - name: Install hash-pinned publication policy dependencies
+              working-directory: ${{ github.workspace }}
+              run: >-
+                  python -m pip install --only-binary :all: --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
+            - name: Enforce OIDC publication source policy
+              working-directory: ${{ github.workspace }}
+              run:
+                  python .codex/skills/sonar-code-audit/scripts/verify_publishing.py --root . --policy .github/publishing-policy.json
+                  --repository '${{ github.repository }}'
+            - name: Validate observed publisher configuration (snapshot only)
+              working-directory: ${{ github.workspace }}
+              run:
+                  python .codex/skills/sonar-code-audit/scripts/verify_publishers.py --policy .github/publishing-policy.json
+                  --inventory .github/trusted-publishers.json --repository '${{ github.repository }}' --configuration-only
+    publishing-inventory:
+        name: Fresh reviewed publisher inventory
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+        defaults:
+            run:
+                working-directory: ${{ github.workspace }}
+                shell: bash
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+              with:
+                  python-version: '3.13'
+            - name: Install hash-pinned publication policy dependencies
+              working-directory: ${{ github.workspace }}
+              run: >-
+                  python -m pip install --only-binary :all: --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
+            - name: Require fresh complete publisher inventory
+              working-directory: ${{ github.workspace }}
+              run:
+                  python .codex/skills/sonar-code-audit/scripts/verify_publishers.py --policy .github/publishing-policy.json
+                  --inventory .github/trusted-publishers.json --repository '${{ github.repository }}'
+        needs:
+            - publishing-policy
+            - checks
+            - scan
+            - tests
+        if:
+            "!cancelled() && needs.publishing-policy.result == 'success' && ((startsWith(github.ref, 'refs/tags/v')
+            && needs.checks.result == 'success' && needs.tests.result == 'success' && (needs.scan.result == 'success'
+            || needs.scan.result == 'skipped')))"

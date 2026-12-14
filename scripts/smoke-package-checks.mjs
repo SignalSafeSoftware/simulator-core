@@ -2,8 +2,12 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
+export function systemTarCommand(platform = process.platform) {
+    return platform === 'win32' ? String.raw`C:\Windows\System32\tar.exe` : '/usr/bin/tar';
+}
+
 export function verifyTarballContents(tgzPath, pkg) {
-    const listing = execFileSync('tar', ['-tf', tgzPath], { encoding: 'utf8' })
+    const listing = execFileSync(systemTarCommand(), ['-tf', tgzPath], { encoding: 'utf8' })
         .trim()
         .split('\n')
         .filter(Boolean);
