@@ -98,12 +98,25 @@ jobs:
             - name: Test with coverage
               run: yarn test:coverage
 
+            - name: Record the Node 24 coverage revision and digest
+              if: matrix.node-version == '24'
+              run: |
+                  test -s coverage/lcov.info
+                  test -s coverage/config.lcov
+                  git rev-parse HEAD > coverage/revision.txt
+                  sha256sum coverage/lcov.info coverage/config.lcov > coverage/lcov.sha256
+
             - name: Upload coverage
               if: matrix.node-version == '24'
               uses: actions/upload-artifact@v7
               with:
-                  name: coverage
-                  path: coverage/lcov.info
+                  name: coverage-node24-${{ github.sha }}
+                  if-no-files-found: error
+                  path: |
+                      coverage/lcov.info
+                      coverage/config.lcov
+                      coverage/revision.txt
+                      coverage/lcov.sha256
 
     dependency-audit:
         timeout-minutes: 15
@@ -171,12 +184,24 @@ jobs:
             - name: Build owned package artifacts
               run: yarn build
 
-            - name: Test with coverage
-              run: yarn test:coverage
+            - name: Download coverage from the Node 24 tests
+              id: reports
+              continue-on-error: true
+              uses: actions/download-artifact@v8
+              with:
+                  name: coverage-node24-${{ github.sha }}
+                  path: coverage
 
             - name: Verify coverage report
               run: |
-                  test -f coverage/lcov.info
+                  if [[ "${{ steps.reports.outcome }}" != success ]] ||
+                     [[ "$(cat coverage/revision.txt)" != "$GITHUB_SHA" ]] ||
+                     ! sha256sum coverage/lcov.info coverage/config.lcov | cmp - coverage/lcov.sha256; then
+                      echo "Coverage unavailable or invalid. Regenerating on Node 24."
+                      yarn test:coverage
+                  fi
+                  test -s coverage/config.lcov
+                  test -s coverage/lcov.info
                   grep '^SF:src/' coverage/lcov.info
 
             - name: Verify shared completion checker with full branch coverage
