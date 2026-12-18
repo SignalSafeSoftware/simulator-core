@@ -51,7 +51,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile --ignore-scripts
+              run: yarn install --immutable --mode=skip-build
 
             - name: Lint
               run: npm run lint
@@ -90,7 +90,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile --ignore-scripts
+              run: yarn install --immutable --mode=skip-build
 
             - name: Build owned package artifacts
               run: npm run build
@@ -132,7 +132,7 @@ jobs:
             - name: Enable Yarn
               run: corepack enable
             - name: Install frozen audit tooling
-              run: yarn install --frozen-lockfile --ignore-scripts
+              run: yarn install --immutable --mode=skip-build
             - name: Test complete-lock audit enforcement
               run: npm run test:audit
             - name: Audit every locked registry version and advisory severity
@@ -179,7 +179,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile --ignore-scripts
+              run: yarn install --immutable --mode=skip-build
 
             - name: Build owned package artifacts
               run: npm run build
@@ -190,11 +190,13 @@ jobs:
               uses: actions/download-artifact@v8
               with:
                   name: coverage-node24-${{ github.sha }}
-                  path: coverage
+                  path: ${{ runner.temp }}/verified-artifact-1
+                  skip-decompress: true
 
             - name: Verify coverage report
               run: |
                   if [[ "${{ steps.reports.outcome }}" != success ]] ||
+                     ! python3 -m zipfile -e "$RUNNER_TEMP/verified-artifact-1/"* coverage ||
                      [[ "$(cat coverage/revision.txt)" != "$GITHUB_SHA" ]] ||
                      ! sha256sum coverage/lcov.info coverage/config.lcov | cmp - coverage/lcov.sha256; then
                       echo "Coverage unavailable or invalid. Regenerating on Node 24."
@@ -282,7 +284,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile --ignore-scripts
+              run: yarn install --immutable --mode=skip-build
 
             - name: Smoke-test packed artifact
               run: npm run smoke:package
@@ -307,7 +309,7 @@ jobs:
                   corepack enable
                   mkdir -p "$RUNNER_TEMP/runtime-artifacts"
                   for directory in package; do
-                    (cd "$directory" && yarn install --frozen-lockfile --ignore-scripts && npm run build && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/runtime-artifacts")
+                    (cd "$directory" && yarn install --immutable --mode=skip-build && npm run build && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/runtime-artifacts")
                   done
                   # The consumer uses npm. Remove Node 24's Yarn shim before switching runtimes.
                   corepack disable yarn
@@ -356,7 +358,7 @@ jobs:
               run: corepack enable
 
             - name: Install dependencies
-              run: yarn install --frozen-lockfile --ignore-scripts
+              run: yarn install --immutable --mode=skip-build
 
             - name: Verify artifact before publish
               run: npm run check:release && npm run smoke:package

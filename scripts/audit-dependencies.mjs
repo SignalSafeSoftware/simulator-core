@@ -7,42 +7,38 @@ import process from 'node:process';
 import { URL, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const lockfile = require('@yarnpkg/lockfile');
+const { parse } = require('yaml');
 const semver = require('semver');
+const workspaceLocator = require('../package.json').name + '@workspace:.';
 
 // Audit every unique locked registry version, including optional packages for other
 // platforms. A physical installation omits those packages and is insufficient.
 export function createAuditLock(source) {
-    const parsed = lockfile.parse(source);
-    assert.equal(parsed.type, 'success', 'The complete Yarn lock must parse successfully');
+    const parsed = parse(source);
+    assert.ok(parsed?.__metadata?.version >= 8, 'Expected a modern Yarn lockfile');
     const dependencies = {};
     const packages = {};
     const versions = new Set();
-    for (const [selector, entry] of Object.entries(parsed.object)) {
-        const descriptor = selector.includes('@npm:')
-            ? selector.slice(selector.indexOf('@npm:') + '@npm:'.length)
-            : selector;
-        const name = descriptor.slice(0, descriptor.lastIndexOf('@'));
+    for (const [selector, entry] of Object.entries(parsed)) {
+        if (selector === '__metadata') continue;
+        if (entry.resolution === workspaceLocator) continue;
+        // Yarn's built-in compatibility patches also have a registry entry.
+        const locator = entry.resolution;
+        if (/^(?:typescript|fsevents)@patch:/.test(locator)) {
+            const original = decodeURIComponent(locator.split('@patch:')[1].split('#')[0]);
+            assert.ok(
+                locator.includes('#optional!builtin<compat/') &&
+                    Object.values(parsed).some((item) => item.resolution === original),
+            );
+            continue;
+        }
+        const [name, version] = locator.split('@npm:');
         assert.match(name, /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i);
-        assert.equal(typeof entry.version, 'string');
-        assert.equal(
-            semver.valid(entry.version),
-            entry.version,
-            'Every locked version must be valid semver',
-        );
-        assert.equal(typeof entry.integrity, 'string');
-        const resolved = new URL(entry.resolved);
-        assert.ok(
-            ['registry.npmjs.org', 'registry.yarnpkg.com'].includes(resolved.hostname),
-            'Non-registry dependencies require their own explicit audit',
-        );
-        assert.equal(resolved.protocol, 'https:');
+        assert.equal(semver.valid(version), entry.version, 'Invalid registry version');
+        assert.equal(locator, name + '@npm:' + entry.version);
+        // Yarn omits archive checksums for conditional platform packages. Audit their identities too.
+        if (!entry.conditions) assert.match(entry.checksum, /^[a-z0-9]+\/[a-f0-9]{128}$/);
         const packageName = name.slice(name.lastIndexOf('/') + 1);
-        assert.equal(
-            decodeURIComponent(resolved.pathname),
-            `/${name}/-/${packageName}-${entry.version}.tgz`,
-            'Canonical registry tarball identity must match the declared package and version',
-        );
         const identity = `${name}@${entry.version}`;
         if (versions.has(identity)) continue;
         versions.add(identity);
@@ -51,8 +47,7 @@ export function createAuditLock(source) {
         packages[`node_modules/${alias}`] = {
             name,
             version: entry.version,
-            resolved: entry.resolved,
-            integrity: entry.integrity,
+            resolved: `https://registry.npmjs.org/${name}/-/${packageName}-${entry.version}.tgz`,
         };
     }
     assert.ok(versions.size > 0, 'An empty dependency inventory is not a successful audit');
