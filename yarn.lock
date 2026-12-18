@@ -485,9 +485,9 @@ __metadata:
   linkType: soft
 
 "@signalsafe/tree-spec@npm:^0.4.1":
-  version: 0.4.6
-  resolution: "@signalsafe/tree-spec@npm:0.4.6"
-  checksum: 10c0/58a918c58caebb116f0a758205b72fbd78659c7792d8b50f32b0c013e22cb12eb120e8e25f48f7fb4f3d777c7fba2e75474f40f6a6e9bae65dc1cfbe7ef4716c
+  version: 0.4.7
+  resolution: "@signalsafe/tree-spec@npm:0.4.7"
+  checksum: 10c0/27169e03924eae415566ca5d5b6defd6a9436dc1acfa53cad7a130fdd1d641e4e5f5c8c92fd02de7f9d42ff6e164bbec1c7666ceb5953f64e4eae380a2d5f52f
   languageName: node
   linkType: hard
 
