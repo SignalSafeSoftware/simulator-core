@@ -144,7 +144,7 @@
         "prepublishOnly": "npm run check:release && npm run build",
         "prepare": "npm run build",
         "test": "vitest run",
-        "test:coverage": "yarn test --coverage && npm run test:config-coverage",
+        "test:coverage": "npm test -- --coverage && npm run test:config-coverage",
         "format": "oxfmt src tests docs/examples scripts vitest.config.ts",
         "format:check": "oxfmt --check src tests docs/examples scripts vitest.config.ts",
         "check:artifacts": "node scripts/check-package-artifacts.mjs",
