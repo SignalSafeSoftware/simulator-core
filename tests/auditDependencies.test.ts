@@ -6,18 +6,27 @@ vi.mock('node:child_process', () => ({ spawnSync: state.spawn }));
 import { auditDependencies, createAuditLock } from '../scripts/audit-dependencies.mjs';
 
 const entry = (name: string, version: string, range = version): string =>
-    `"${name}@${range}":\n  version "${version}"\n  resolved "https://registry.npmjs.org/${name}/-/${name.slice(name.lastIndexOf('/') + 1)}-${version}.tgz"\n  integrity sha512-Zml4dHVyZQ==\n`;
+    `"${name}@${range}":\n  version: "${version}"\n  resolution: "${name}@npm:${version}"\n  checksum: 10c0/${'a'.repeat(128)}\n`;
+const header = '__metadata:\n  version: 10\n';
 
 describe('complete committed dependency audit', () => {
     it('retains all versions, aliases and packages for non-host platforms', () => {
-        const source = [
-            entry('picomatch', '4.0.7', '^4.0.4'),
-            entry('picomatch', '4.0.7', '^4.0.7'),
-            entry('picomatch', '3.0.1'),
-            entry('@typescript/typescript-win32-x64', '7.0.2'),
-            entry('@typescript/typescript-linux-x64', '7.0.2'),
-            entry('picomatch', '4.0.7').replace('picomatch@4.0.7', 'discovery@npm:picomatch@4.0.7'),
-        ].join('\n');
+        const source =
+            header +
+            [
+                entry('picomatch', '4.0.7', '^4.0.4'),
+                entry('picomatch', '4.0.7', '^4.0.7'),
+                entry('picomatch', '3.0.1'),
+                entry('@typescript/typescript-win32-x64', '7.0.2').replace(
+                    /checksum: .+/,
+                    'conditions: os=win32 & cpu=x64',
+                ),
+                entry('@typescript/typescript-linux-x64', '7.0.2'),
+                entry('picomatch', '4.0.7').replace(
+                    'picomatch@4.0.7',
+                    'discovery@npm:picomatch@4.0.7',
+                ),
+            ].join('\n');
         const { manifest, lock } = createAuditLock(source);
         expect(Object.values(manifest.dependencies)).toEqual([
             'npm:picomatch@4.0.7',
@@ -31,15 +40,15 @@ describe('complete committed dependency audit', () => {
     });
 
     it('rejects malformed, untrusted and identity-mismatched inventory', () => {
-        const valid = entry('picomatch', '4.0.7');
+        const valid = header + entry('picomatch', '4.0.7');
         for (const source of [
             '',
             'broken: [invalid',
-            valid.replace('https:', 'http:'),
-            valid.replace('registry.npmjs.org', 'untrusted.invalid'),
-            valid.replace('picomatch-4.0.7.tgz', 'different-4.0.7.tgz'),
-            valid.replace('  integrity sha512-Zml4dHVyZQ==\n', ''),
-            valid.replace('version "4.0.7"', 'version "invalid"'),
+            valid.replace('@npm:', '@file:'),
+            valid.replace('@npm:', '@https://untrusted.invalid/'),
+            valid.replace('@npm:4.0.7', '@npm:4.0.8'),
+            valid.replace('10c0/', 'broken'),
+            valid.replace('version: "4.0.7"', 'version "invalid"'),
         ]) {
             expect(() => createAuditLock(source)).toThrow();
         }

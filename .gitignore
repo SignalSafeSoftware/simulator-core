@@ -13,3 +13,5 @@ pnpm-debug.log*
 # Shared verification tooling bytecode
 __pycache__/
 *.py[cod]
+
+.yarn/install-state.gz

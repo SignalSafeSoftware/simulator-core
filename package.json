@@ -2,7 +2,7 @@
     "name": "@signalsafe/simulator-core",
     "version": "0.7.4",
     "type": "module",
-    "description": "Headless TreeSpec session runtime: step scenarios, accumulate scores, resolve outcomes \u2014 no UI or transport.",
+    "description": "Headless TreeSpec session runtime: step scenarios, accumulate scores, resolve outcomes — no UI or transport.",
     "license": "MIT",
     "repository": {
         "type": "git",
@@ -131,7 +131,7 @@
     "engines": {
         "node": ">=19.0.0"
     },
-    "packageManager": "yarn@1.22.22",
+    "packageManager": "yarn@4.19.0",
     "publishConfig": {
         "access": "public"
     },
@@ -165,13 +165,13 @@
     "devDependencies": {
         "@types/node": "26.6.11",
         "@vitest/coverage-v8": "^5.0.1",
-        "@yarnpkg/lockfile": "1.1.0",
         "jscpd": "^5.4.0",
         "oxfmt": "0.82.0",
         "oxlint": "1.96.0",
         "semver": "7.8.6",
         "typescript": "^7.0.2",
         "vite": "^8.3.0",
-        "vitest": "^5.0.1"
+        "vitest": "^5.0.1",
+        "yaml": "^2.8.2"
     }
 }
